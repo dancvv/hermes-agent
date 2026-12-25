@@ -320,6 +320,7 @@ def run_sign_in(
     try:
         with open_scope():
             state = _core.current_nous_state()
+            from_welcome_trial = _core.free_inference_active(state)
             # Inside the scope: the operator's Portal override is a profile setting, and it wins over
             # a saved URL the same way it does for every other Nous call.
             portal = _nous_portal_base_url(state or {})
@@ -378,7 +379,7 @@ def run_sign_in(
             if may_persist:
                 # The handoff runs once the surface's lock is released, never inside it.
                 handoff = drain()
-                settled = _core.settle_after_upgrade(account_state)
+                settled = _core.settle_after_upgrade(account_state, from_welcome_trial=from_welcome_trial)
                 handoff_status = _handoff_status(handoff, state)
     except Exception as exc:
         # persist_nous_credentials takes the auth-store lock, writes auth.json, takes the shared

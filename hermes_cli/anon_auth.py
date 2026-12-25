@@ -1129,7 +1129,7 @@ def _account_state_from_token(
     return state
 
 
-def settle_after_upgrade(account_state: dict[str, Any]) -> dict[str, Any]:
+def settle_after_upgrade(account_state: dict[str, Any], *, from_welcome_trial: bool = False) -> dict[str, Any]:
     """After a sign-in from the free tier persisted the account: move the config off the free tier's route.
 
     Picking the free-tier row may have written ``model.default: nous/welcome`` and ``model.base_url``
@@ -1138,7 +1138,8 @@ def settle_after_upgrade(account_state: dict[str, Any]) -> dict[str, Any]:
     ``model.base_url`` becomes the account's inference host and ``model.default`` the recommended
     default for the account's tier (:func:`hermes_cli.models.recommended_nous_default_model`, the
     same pick as ``GET /api/model/recommended-default``), through the same config write a plain Nous
-    login uses. A config on the user's own model and host is left alone.
+    login uses. After replacing a claimed welcome trial, also select a default for an
+    unconfigured model if the account's Nous route is selected. Keep existing model choices.
 
     Every sign-in completion (CLI ``hermes auth upgrade``, the desktop poller) calls this once, after
     ``persist_nous_credentials``. Returns ``{"model": str, "changed": bool}``: ``model`` is the default
@@ -1156,16 +1157,27 @@ def settle_after_upgrade(account_state: dict[str, Any]) -> dict[str, Any]:
     current = str(model_cfg.get("default") or "").strip()
     on_welcome_model = current == GUEST_MODEL
     on_welcome_host = route_is_welcome_host(model_cfg.get("base_url"))
-    if not (on_welcome_model or on_welcome_host):
+    unconfigured_trial = from_welcome_trial and not (
+        model_cfg.get("default") or model_cfg.get("model") or model_cfg.get("base_url")
+    )
+    needs_default = on_welcome_model or unconfigured_trial
+    if not (needs_default or on_welcome_host):
         return {"model": current, "changed": False}
     model = current
-    if on_welcome_model:
+    if needs_default:
         from hermes_cli.models import recommended_nous_default_model
         try:
+            if unconfigured_trial:
+                from hermes_cli.auth import resolve_provider
+                from hermes_cli.runtime_provider import resolve_requested_provider
+                if resolve_provider(resolve_requested_provider()) != "nous":
+                    return {"model": current, "changed": False}
             model = str(recommended_nous_default_model().get("model") or "")
         except Exception as exc:
             logger.debug("sign-in completion: recommended default unavailable: %s", exc)
             model = ""
+        if unconfigured_trial and not model:
+            return {"model": current, "changed": False}
     try:
         from hermes_cli.auth import _update_config_for_provider
         # One write: host and default move together, so a failure leaves the config as it was
@@ -1174,7 +1186,7 @@ def settle_after_upgrade(account_state: dict[str, Any]) -> dict[str, Any]:
         # same write; the runtime's silent default applies until the user picks one with `hermes model`.
         _update_config_for_provider(
             "nous", str(account_state.get("inference_base_url") or ""),
-            default_model=model if on_welcome_model else None,
+            default_model=model if needs_default else None,
             clear_default=on_welcome_model and not model)
     except Exception as exc:
         logger.warning("sign-in completion: could not update the default model: %s", exc)

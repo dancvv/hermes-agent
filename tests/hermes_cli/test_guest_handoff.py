@@ -78,7 +78,7 @@ def holds_auth_locks() -> bool:
 def portal(monkeypatch, tmp_path):
     fake = install_portal(monkeypatch, tmp_path, ClaimPortal())
     # The settle reads the recommended default from the Portal; that is not under test here.
-    monkeypatch.setattr("hermes_cli.anon_auth.settle_after_upgrade", lambda _s: {"model": "", "changed": False})
+    monkeypatch.setattr("hermes_cli.anon_auth.settle_after_upgrade", lambda _s, **_kw: {"model": "", "changed": False})
     return fake
 
 

@@ -241,6 +241,41 @@ class TestSignInCompletionSettlesTheModel:
         assert not anon_auth.route_is_welcome_host(model_cfg["base_url"])
         assert f"Default model is now {FREE_PICK}." in capsys.readouterr().out
 
+    def test_sign_in_recommends_a_model_when_setup_left_the_model_unset(self, portal, free_account, capsys):
+        anon_auth.ensure_portal_identity(explicit=True, welcome_claim=True)
+        assert anon_auth.trial_model() == anon_auth.GUEST_MODEL
+        assert not _model_config().get("default")
+
+        assert anon_auth.upgrade_guest(_args()) == 0
+
+        model_cfg = _model_config()
+        assert model_cfg["default"] == FREE_PICK
+        assert model_cfg["base_url"] == INFERENCE.rstrip("/")
+        assert f"Default model is now {FREE_PICK}." in capsys.readouterr().out
+
+    @pytest.mark.parametrize("own", [
+        {"provider": "openrouter"},
+        {"provider": "nous", "base_url": "https://custom.example.test/v1"},
+    ])
+    def test_sign_in_keeps_an_explicit_route_without_a_model(self, portal, free_account, own):
+        anon_auth.ensure_portal_identity(explicit=True, welcome_claim=True)
+        _write_model_config(own)
+
+        assert anon_auth.upgrade_guest(_args()) == 0
+
+        model_cfg = _model_config()
+        assert {k: model_cfg.get(k) for k in own} == own
+        assert not model_cfg.get("default")
+
+    def test_sign_in_keeps_an_environment_selected_provider(self, portal, free_account, monkeypatch):
+        anon_auth.ensure_portal_identity(explicit=True, welcome_claim=True)
+        monkeypatch.setenv("HERMES_INFERENCE_PROVIDER", "openrouter")
+        model_cfg = _model_config()
+
+        assert anon_auth.upgrade_guest(_args()) == 0
+
+        assert _model_config() == model_cfg
+
     def test_config_on_the_users_own_model_is_left_alone(self, portal, free_account, capsys):
         anon_auth.ensure_portal_identity(explicit=True)
         own = {"provider": "openrouter", "default": "anthropic/claude-sonnet-4"}

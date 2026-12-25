@@ -167,7 +167,7 @@ def test_a_persist_failure_yields_failed_rather_than_raising(portal, free_accoun
     from hermes_cli import auth_nous
     monkeypatch.setattr(
         auth_nous, "persist_nous_credentials", lambda *a, **kw: (_ for _ in ()).throw(OSError("read-only home")))
-    monkeypatch.setattr(anon_auth, "settle_after_upgrade", lambda state: settles.append(state) or {})
+    monkeypatch.setattr(anon_auth, "settle_after_upgrade", lambda state, **kwargs: settles.append(state) or {})
 
     states = _drain()
 
@@ -186,7 +186,7 @@ def test_a_settle_failure_yields_failed_rather_than_raising(portal, free_account
         auth_nous, "persist_nous_credentials",
         lambda state, **kw: (persists.append(state), real_persist(state, **kw))[1])
 
-    def _boom(state):
+    def _boom(state, **kwargs):
         raise RuntimeError("config is read-only")
     monkeypatch.setattr(anon_auth, "settle_after_upgrade", _boom)
 
@@ -297,7 +297,7 @@ def test_a_persist_guard_that_refuses_persists_nothing_and_never_settles(portal,
     _seed_free_tier()
     before = _auth_bytes()
     settles = []
-    monkeypatch.setattr(anon_auth, "settle_after_upgrade", lambda state: settles.append(state) or {})
+    monkeypatch.setattr(anon_auth, "settle_after_upgrade", lambda state, **kwargs: settles.append(state) or {})
 
     @contextlib.contextmanager
     def _refuse():
